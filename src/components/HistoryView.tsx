@@ -57,7 +57,7 @@ export function HistoryView() {
                   <Td>{shortAddr(h.to)}</Td>
                   <Td className="text-right">{h.amount} {h.token}</Td>
                   <Td>
-                    <Badge tone={h.status === "ok" ? "green" : "red"}>{h.status}</Badge>
+                    <Badge tone={h.status === "ok" ? "green" : h.status === "unconfirmed" ? "amber" : "red"}>{h.status}</Badge>
                     {link && <a href={link} target="_blank" rel="noopener noreferrer" aria-label="Open in explorer" className="ml-1 inline-grid size-11 place-items-center text-cyan"><Icon name="external" size={14} /></a>}
                   </Td>
                 </tr>

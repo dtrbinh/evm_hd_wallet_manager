@@ -98,3 +98,11 @@ describe("fetchChainlist", () => {
     }
   });
 });
+
+describe("sanitizeChainlist native decimals", () => {
+  const mk = (decimals: unknown) => ({ chainId: 7, name: "X", nativeCurrency: { symbol: "X", decimals }, rpc: ["https://r.example"] });
+  it("drops entries whose decimals are not a small non-negative integer", () => {
+    for (const d of [18.5, -1, 1e9, 37, "18"]) expect(sanitizeChainlist([mk(d)])).toEqual([]);
+    expect(sanitizeChainlist([mk(18)])).toHaveLength(1);
+  });
+});

@@ -3,10 +3,13 @@ import { isAddress } from "ethers";
 import { useState } from "react";
 import { shortAddr } from "../lib/addr";
 import { AmountError, formatAmount, parseAmount } from "../lib/amount";
+import { parseReceiverLines } from "../lib/receivers";
 import { appStore } from "../state/store";
 import { useAppState } from "../state/useAppState";
 import { validateBatch, type BatchItem } from "../tx/batch";
+import type { Chain } from "../chains/types";
 import type { FeeSettings } from "../tx/fees";
+import type { TokenInfo } from "../tx/token";
 import { ProgressDialog } from "./ProgressDialog";
 import { Badge } from "./ui/Pill";
 import { Button } from "./ui/Button";
@@ -17,7 +20,7 @@ import { Input, Textarea } from "./ui/Input";
 import { Table, Td, Th } from "./ui/Table";
 
 type Mode = "send" | "receive";
-type Plan = { items: BatchItem[]; fees: FeeSettings; errors: string[]; feeEstimate: bigint };
+type Plan = { items: BatchItem[]; fees: FeeSettings; errors: string[]; feeEstimate: bigint; chain: Chain; token: TokenInfo };
 
 const NATIVE_GAS = 21_000n;
 const TOKEN_GAS = 90_000n;
@@ -39,7 +42,7 @@ export function TransferForm({ mode }: { mode: Mode }) {
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [confirmText, setConfirmText] = useState("");
-  const [running, setRunning] = useState<{ items: BatchItem[]; fees: FeeSettings } | null>(null);
+  const [running, setRunning] = useState<{ items: BatchItem[]; fees: FeeSettings; chain: Chain; token: TokenInfo } | null>(null);
 
   const isNative = token.address === null;
   const gasUnits = isNative ? NATIVE_GAS : TOKEN_GAS;
@@ -59,17 +62,9 @@ export function TransferForm({ mode }: { mode: Mode }) {
 
     if (mode === "send") {
       if (amount.trim()) defaultAmount = parse(amount, "Default amount");
-      const rows = lines.split("\n").map((l) => l.trim()).filter(Boolean);
-      rows.forEach((row, i) => {
-        const [addr, amt] = row.split(/[\s,;]+/);
-        if (!isAddress(addr ?? "")) return void problems.push(`Line ${i + 1}: invalid address`);
-        const v = amt ? parse(amt, `Line ${i + 1}`) : defaultAmount;
-        if (v === null) {
-          if (!amt) problems.push(`Line ${i + 1}: no amount (set a default amount or add one to the line)`);
-          return;
-        }
-        specs.push({ from: sender, to: addr, amount: v });
-      });
+      const parsed = parseReceiverLines(lines, defaultAmount, token.decimals);
+      problems.push(...parsed.errors);
+      for (const r of parsed.rows) specs.push({ from: sender, to: r.to, amount: r.amount });
     } else {
       if (!isAddress(receiver.trim())) problems.push("Receiver: invalid address");
       if (picked.size === 0) problems.push("Select at least one sending wallet");
@@ -111,7 +106,7 @@ export function TransferForm({ mode }: { mode: Mode }) {
           if (have === null || have === undefined || have < n) errs.push(`${shortAddr(addr)} may not hold enough ${chain.symbol} for gas`);
         }
       }
-      setPlan({ items, fees, errors: errs, feeEstimate: reserve * BigInt(items.length) });
+      setPlan({ items, fees, errors: errs, feeEstimate: reserve * BigInt(items.length), chain, token });
       setConfirmText("");
       setErrors([]);
     } catch (e) {
@@ -214,7 +209,7 @@ export function TransferForm({ mode }: { mode: Mode }) {
                     <Td>{it.index}</Td>
                     <Td>{shortAddr(it.from.address)}</Td>
                     <Td>{shortAddr(it.to)}</Td>
-                    <Td className="text-right">{formatAmount(it.amount, token.decimals)} {token.symbol}</Td>
+                    <Td className="text-right">{formatAmount(it.amount, plan.token.decimals, plan.token.decimals)} {plan.token.symbol}</Td>
                   </tr>
                 ))}
               </tbody>
@@ -231,7 +226,7 @@ export function TransferForm({ mode }: { mode: Mode }) {
             <Input label={`Type "${chain.name}" to confirm`} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" spellCheck={false} />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setPlan(null)}>Cancel</Button>
-              <Button disabled={!confirmed || plan.errors.length > 0} onClick={() => (setRunning({ items: plan.items, fees: plan.fees }), setPlan(null))}>
+              <Button disabled={!confirmed || plan.errors.length > 0} onClick={() => (setRunning({ items: plan.items, fees: plan.fees, chain: plan.chain, token: plan.token }), setPlan(null))}>
                 Send {plan.items.length}
               </Button>
             </div>
@@ -239,7 +234,7 @@ export function TransferForm({ mode }: { mode: Mode }) {
         )}
       </Dialog>
 
-      {running && <ProgressDialog items={running.items} fees={running.fees} onClose={() => setRunning(null)} />}
+      {running && <ProgressDialog items={running.items} fees={running.fees} chain={running.chain} token={running.token} onClose={() => setRunning(null)} />}
     </div>
   );
 }

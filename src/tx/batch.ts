@@ -4,7 +4,7 @@ import type { TokenInfo } from "./token";
 import type { sendTransfer, TxSigner } from "./transfer";
 
 export type BatchItem = { index: number; from: TxSigner; to: string; amount: bigint };
-export type ItemResult = { index: number; status: "ok" | "failed" | "skipped"; hash?: string; fee?: bigint; error?: string };
+export type ItemResult = { index: number; status: "ok" | "failed" | "unconfirmed" | "skipped"; hash?: string; fee?: bigint; error?: string };
 export type BatchUpdate = Omit<ItemResult, "status"> & { state: "pending" | "sent" | "done"; status?: ItemResult["status"] };
 
 export type BatchDeps = {
@@ -14,6 +14,8 @@ export type BatchDeps = {
   fees?: FeeSettings;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** How many senders run at once (default 5), so public RPCs are not flooded. */
+  concurrency?: number;
 };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -55,17 +57,23 @@ export async function runBatch(items: BatchItem[], token: TokenInfo, deps: Batch
         finish({ index: it.index, status: "failed", error: nonceError ?? "Nonce unavailable" });
         continue;
       }
+      let sentHash: string | undefined;
       try {
         const res = await deps.send(it.from, token, it.to, it.amount, {
           fees: deps.fees,
           nonce,
           timeoutMs: deps.timeoutMs,
-          onSent: (hash) => deps.onUpdate({ index: it.index, state: "sent", hash }),
+          onSent: (hash) => {
+            sentHash = hash;
+            deps.onUpdate({ index: it.index, state: "sent", hash });
+          },
         });
         nonce += 1;
         finish({ index: it.index, status: "ok", hash: res.hash, fee: res.fee });
       } catch (e) {
-        finish({ index: it.index, status: "failed", error: message(e) });
+        // After broadcast the hash is kept. A revert is final; anything else (timeout, RPC error) is unknown, not failed.
+        const reverted = message(e).startsWith("Transaction reverted");
+        finish({ index: it.index, status: sentHash && !reverted ? "unconfirmed" : "failed", hash: sentHash, error: message(e) });
         try {
           nonce = await deps.getNonce(it.from.address);
         } catch (re) {
@@ -76,7 +84,12 @@ export async function runBatch(items: BatchItem[], token: TokenInfo, deps: Batch
     }
   };
 
-  await Promise.all([...groups.values()].map(runSender));
+  const queues = [...groups.values()];
+  let next = 0;
+  const worker = async () => {
+    while (next < queues.length) await runSender(queues[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(deps.concurrency ?? 5, queues.length)) }, worker));
   return items.map((it) => results.get(it.index) ?? { index: it.index, status: "skipped" as const });
 }
 

@@ -118,3 +118,27 @@ describe("validateBatch", () => {
     expect(validateBatch([], NATIVE, bal([]), gas).join()).toMatch(/no transfers/i);
   });
 });
+
+describe("runBatch after-broadcast outcomes and concurrency", () => {
+  const stub = (err: string) =>
+    (async (_s: TxSigner, _t: unknown, _to: string, _a: bigint, opts: { onSent?: (h: string) => void }) => {
+      opts.onSent?.("0xabc");
+      throw new Error(err);
+    }) as unknown as typeof sendTransfer;
+
+  it("keeps the hash and calls a wait timeout 'unconfirmed', not 'failed'", async () => {
+    const [r] = await runBatch([item(1, 2)], NATIVE, { send: stub("timeout waiting for receipt"), getNonce: async () => 0, onUpdate: () => {} });
+    expect(r).toMatchObject({ status: "unconfirmed", hash: "0xabc" });
+  });
+
+  it("keeps the hash of a reverted transaction and calls it 'failed'", async () => {
+    const [r] = await runBatch([item(1, 2)], NATIVE, { send: stub("Transaction reverted on-chain"), getNonce: async () => 0, onUpdate: () => {} });
+    expect(r).toMatchObject({ status: "failed", hash: "0xabc" });
+  });
+
+  it("limits how many senders run at once", async () => {
+    const c = chain({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, { delayMs: 10 });
+    await runBatch([1, 2, 3, 4, 5, 6].map((n) => item(n, 9)), NATIVE, { ...c, onUpdate: () => {}, concurrency: 2 });
+    expect(c.live.max).toBe(2);
+  });
+});

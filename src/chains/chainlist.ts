@@ -29,7 +29,7 @@ export function sanitizeChainlist(raw: unknown): Chain[] {
     const id = item.chainId;
     if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) continue;
     const native = item.nativeCurrency;
-    if (!isRecord(native) || typeof native.symbol !== "string" || typeof native.decimals !== "number") continue;
+    if (!isRecord(native) || typeof native.symbol !== "string" || !Number.isInteger(native.decimals) || (native.decimals as number) < 0 || (native.decimals as number) > 36) continue;
     const rpc = (Array.isArray(item.rpc) ? item.rpc : [])
       .map((r) => (isRecord(r) ? r.url : r))
       .filter(isHttps);
@@ -41,7 +41,7 @@ export function sanitizeChainlist(raw: unknown): Chain[] {
       id,
       name,
       symbol: native.symbol.slice(0, 12),
-      decimals: native.decimals,
+      decimals: native.decimals as number,
       rpc,
       explorer,
       icon: iconUrl(item.icon),

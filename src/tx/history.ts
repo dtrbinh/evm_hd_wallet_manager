@@ -6,7 +6,7 @@ export type HistoryEntry = {
   to: string;
   amount: string;
   hash?: string;
-  status: "ok" | "failed";
+  status: "ok" | "failed" | "unconfirmed";
   error?: string;
 };
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BUILTIN_CHAINS } from "../chains/builtin";
+import { fakeProvider } from "../tx/fakeProvider";
 import { createAppStore, validateRange } from "./store";
 
 const PHRASE = "test test test test test test test test test test test junk";
@@ -80,5 +81,36 @@ describe("app store", () => {
     const store = createAppStore({ connect: vi.fn(async () => { throw new Error("No working RPC for X"); }), idle: { start: vi.fn() } as never });
     await store.setChain(BUILTIN_CHAINS[0]);
     expect(store.getState().conn).toMatchObject({ status: "error", error: "No working RPC for X" });
+  });
+});
+
+describe("store safety", () => {
+  it("ignores a token load that finishes after the network changed", async () => {
+    const slow = fakeProvider({ delayMs: 20 }).provider;
+    const s = createAppStore({ connect: vi.fn(async () => ({ provider: slow as never, url: "https://rpc" })), idle: { start: vi.fn(() => ({ touch() {}, extend() {}, stop() {} })) } as never });
+    await s.setChain(BUILTIN_CHAINS[0]);
+    const pending = s.loadToken("0xc2132D05D31c914a87C6611C10748AEb04B58e8F");
+    await s.setChain(BUILTIN_CHAINS[1]);
+    await expect(pending).rejects.toThrow(/network changed/i);
+    expect(s.getState().token.address).toBeNull();
+  });
+
+  it("does not idle-lock while a batch is running, and lock() aborts it", () => {
+    let onLock: () => void = () => {};
+    const s = createAppStore({
+      connect: vi.fn(async () => ({ provider: {} as never, url: "u" })),
+      idle: { start: vi.fn((o: { onLock(): void }) => ((onLock = o.onLock), { touch() {}, extend() {}, stop() {} })) } as never,
+    });
+    s.unlock(PHRASE, { from: 0, to: 0 });
+    const signal = s.beginBatch();
+    onLock();
+    expect(s.getState().vault).not.toBeNull();
+    expect(signal.aborted).toBe(false);
+    s.lock();
+    expect(signal.aborted).toBe(true);
+    s.unlock(PHRASE, { from: 0, to: 0 });
+    s.endBatch();
+    onLock();
+    expect(s.getState().vault).toBeNull();
   });
 });

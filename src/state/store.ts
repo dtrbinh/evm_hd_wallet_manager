@@ -8,7 +8,7 @@ import { fetchBalances } from "../tx/balances";
 import { pickFees, type FeeSettings } from "../tx/fees";
 import type { TxSigner } from "../tx/transfer";
 import { createHistory, type HistoryEntry } from "../tx/history";
-import { nativeToken, type TokenInfo } from "../tx/token";
+import { loadToken as readToken, nativeToken, type TokenInfo } from "../tx/token";
 import { createVault, type Vault } from "../wallet/vault";
 
 export type View = "wallets" | "send" | "receive" | "history" | "settings";
@@ -67,6 +67,8 @@ export function createAppStore(initial: Deps) {
   const listeners = new Set<() => void>();
   let idle: ReturnType<typeof createIdleLock> | null = null;
   let connectSeq = 0;
+  let batchDepth = 0;
+  let batchAbort: AbortController | null = null;
 
   const set = (patch: Partial<AppState>) => {
     state = { ...state, ...patch };
@@ -129,6 +131,26 @@ export function createAppStore(initial: Deps) {
       }
     },
 
+    /** Marks a batch as running (pauses idle lock) and returns a signal that lock() aborts. */
+    beginBatch(): AbortSignal {
+      if (batchDepth++ === 0) batchAbort = new AbortController();
+      return batchAbort!.signal;
+    },
+    endBatch() {
+      if (batchDepth > 0 && --batchDepth === 0) batchAbort = null;
+    },
+
+    /** Reads a token from the current network and selects it; refuses if the network changed meanwhile. */
+    async loadToken(address: string): Promise<TokenInfo> {
+      const provider = state.provider;
+      if (!provider) throw new Error("Network is not connected");
+      const seq = connectSeq;
+      const info = await readToken(provider, address);
+      if (seq !== connectSeq) throw new Error("Network changed while loading the token");
+      store.setToken(info);
+      return info;
+    },
+
     setToken(token: TokenInfo) {
       set({ token, wallets: state.wallets.map((w) => ({ ...w, token: null, error: undefined })) });
     },
@@ -155,7 +177,8 @@ export function createAppStore(initial: Deps) {
         timeoutMs: state.settings.idleMinutes * 60_000,
         warnMs: 30_000,
         onWarn: (s) => set({ idleWarning: s }),
-        onLock: () => store.lock(),
+        // A running batch keeps the session alive; locking mid-send would orphan it.
+        onLock: () => (batchDepth > 0 ? idle?.extend() : store.lock()),
       });
       set({ vault, wallets, view: "wallets", idleWarning: null });
       return { ok: true };
@@ -164,6 +187,9 @@ export function createAppStore(initial: Deps) {
     lock() {
       idle?.stop();
       idle = null;
+      batchAbort?.abort();
+      batchAbort = null;
+      batchDepth = 0;
       state.vault?.lock();
       set({ vault: null, wallets: [], idleWarning: null, view: "wallets" });
     },

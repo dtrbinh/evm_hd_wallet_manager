@@ -5,7 +5,7 @@ import { explorerLink, shortAddr } from "../lib/addr";
 import { formatAmount } from "../lib/amount";
 import { appStore, type WalletRow } from "../state/store";
 import { useAppState } from "../state/useAppState";
-import { loadToken, nativeToken } from "../tx/token";
+import { nativeToken } from "../tx/token";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Icon } from "./ui/Icon";
@@ -55,7 +55,7 @@ export function WalletsView() {
     setLoadingToken(true);
     setCustomError(undefined);
     try {
-      appStore.setToken(await loadToken(provider, address));
+      await appStore.loadToken(address);
       setCustom("");
     } catch (e) {
       setCustomError(e instanceof Error ? e.message : "Could not load token");
