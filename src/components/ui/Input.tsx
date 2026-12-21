@@ -3,7 +3,7 @@ import { cn } from "./cn";
 import { Icon } from "./Icon";
 
 const FIELD =
-  "w-full border bg-bg px-3 py-2.5 font-mono text-sm text-fg placeholder:text-muted/70 transition-colors duration-200 focus:border-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40";
+  "min-h-11 w-full border bg-bg px-3 py-2.5 font-mono text-sm text-fg placeholder:text-muted/70 transition-colors duration-200 focus:border-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40";
 
 type Common = { label: string; hint?: string; error?: string };
 
