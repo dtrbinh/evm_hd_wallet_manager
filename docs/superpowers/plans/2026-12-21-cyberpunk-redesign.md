@@ -1,12 +1,12 @@
-# EVM HD Wallet Manager Cyberpunk Redesign Implementation Plan
+# EVM HD Wallet Manager Cyberpunk Redesign Implementation Plan (Next.js)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Rebuild the app as a Vite + TypeScript SPA with a cyberpunk UI and fix the money-safety and security bugs.
+**Goal:** Rebuild the app as a Next.js (static export) + React + TypeScript app with a cyberpunk UI and fix the money-safety and security bugs.
 
-**Architecture:** Pure-logic modules in `src/lib`, `src/chains`, `src/wallet`, `src/tx` (unit-tested, no DOM); UI in `src/ui` built only with a safe `h()` DOM helper (never `innerHTML`); one tiny store wires them. ethers v6 is the only chain library. Everything is bundled; no CDN.
+**Architecture:** Pure-logic modules in `src/lib`, `src/chains`, `src/wallet`, `src/tx` (unit-tested, framework-free); UI is React client components in `src/components` (React escapes text by default; `dangerouslySetInnerHTML` is banned); one small store hook wires logic to UI. ethers v6 is the only chain library. Static export (`output: "export"`), no server, no CDN. Same stack as the owner's portfolio (Next.js, React, Tailwind).
 
-**Tech Stack:** Vite, TypeScript (strict), ethers v6, Vitest + jsdom, plain CSS with tokens, @fontsource (Orbitron, JetBrains Mono), GitHub Actions to Pages.
+**Tech Stack:** Next.js (App Router, static export; read `node_modules/next/dist/docs` before writing Next code), React, TypeScript (strict), Tailwind 4 with CSS tokens, ethers v6, Vitest + @testing-library/react, `next/font` self-hosted (Orbitron, JetBrains Mono), deploy to Vercel or GitHub Pages.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-cyberpunk-redesign-design.md`
 
@@ -14,7 +14,7 @@
 
 - Work only on branch `redesign-cyberpunk`; never push or deploy without the owner saying so.
 - Money math is `bigint` + token decimals read from chain; no `parseFloat`/`Math.floor(x*10**n)` anywhere.
-- No `innerHTML`, `eval`, inline `onclick`, CDN script/style/font, or `console.log` of keys/tx data.
+- No `innerHTML`/`dangerouslySetInnerHTML`, `eval`, CDN script/style/font, or `console.log` of keys/tx data. All wallet UI is `"use client"`.
 - Seed phrase lives only in one in-memory vault object; private keys are derived at sign time and never stored on wallet records.
 - Native symbol/decimals come from the chain; USDT/token decimals and symbol from `decimals()`/`symbol()`.
 - Palette tokens: bg `#07070D`, surface `#0E0F1A`, line `#232647`, cyan `#00F0FF`, magenta `#FF2BD6`, green `#39FF88`, amber `#FFB000`, red `#FF3860`, text `#E6E8FF`. Fonts: Orbitron (headings), JetBrains Mono (numbers/addresses). `prefers-reduced-motion` disables all animation.
@@ -31,17 +31,16 @@
 
 ---
 
-### Task 1: Scaffold Vite + TS + tooling
+### Task 1: Scaffold Next.js + TS + tooling
 
-**Files:** Create `package.json`, `vite.config.ts`, `tsconfig.json`, `vitest.config.ts`, `src/main.ts`, `src/vite-env.d.ts`; Modify `.gitignore`.
+**Files:** Create `package.json`, `next.config.ts` (`output: "export"`, `trailingSlash: true`, `images.unoptimized`, `basePath` from env `NEXT_BASE_PATH`), `tsconfig.json`, `vitest.config.ts`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/globals.css`; Modify `.gitignore`.
 
 **Interfaces:** Produces npm scripts `dev`, `build`, `test`, `typecheck`.
 
-- [ ] **Step 1:** Run in repo root: `npm init -y`, install `ethers@6`, dev `vite typescript vitest jsdom @fontsource/orbitron @fontsource/jetbrains-mono`. Use Node from `~/.config/dev-env.sh` (`zsh -ic`).
-- [ ] **Step 2:** `tsconfig.json` strict, `target ES2022`, `moduleResolution bundler`; `vite.config.ts` with `base: "./"` (Pages-safe); `vitest.config.ts` environment `jsdom`.
-- [ ] **Step 3:** Move legacy `index.html`, `scripts/`, `styles/` to `legacy/` (kept until Task 12), add a minimal new `index.html` + `src/main.ts` that renders "boot".
-- [ ] **Step 4:** Run `npm run build` and `npm test -- --run`. Expected: build OK, "no test files" tolerated.
-- [ ] **Step 5:** Commit `chore: scaffold vite + ts`.
+- [ ] **Step 1:** Move legacy `index.html`, `scripts/`, `styles/` to `legacy/` (kept until Task 12). Scaffold Next.js in place (TypeScript, App Router, Tailwind, `src/` dir); install `ethers@6`, dev `vitest jsdom @testing-library/react @testing-library/jest-dom`. Use Node from `~/.config/dev-env.sh` (`zsh -ic`).
+- [ ] **Step 2:** Read the Next docs in `node_modules/next/dist/docs` (static export, client components, fonts) before writing config. Load Orbitron and JetBrains Mono through `next/font/google` (self-hosted at build time).
+- [ ] **Step 3:** Placeholder page renders "boot". Run `npm run build` and `npm test -- --run`. Expected: static `out/` is produced; "no tests" tolerated.
+- [ ] **Step 4:** Commit `chore: scaffold next.js`.
 
 ### Task 2: Amount math
 
@@ -113,43 +112,43 @@
 - [ ] **Step 1:** Tests: lock fires exactly once after timeout (fake timers), `touch()` resets, warn fires before lock; `toCsv` quotes commas/quotes/newlines and neutralises `=SUM(A1)`.
 - [ ] **Step 2-4:** FAIL, implement, PASS. Commit `feat: idle lock, history, csv`.
 
-### Task 9: Design system (CSS + DOM helper)
+### Task 9: Design system (Tailwind tokens + React primitives)
 
-**Files:** Create `src/ui/h.ts`, `src/ui/h.test.ts`, `src/styles/tokens.css`, `src/styles/base.css`, `src/styles/components.css`.
+**Files:** Create `src/app/globals.css` (Tailwind `@theme` tokens), `src/components/ui/{Button,Input,Card,Pill,Badge,Dialog,Toast,Skeleton,Progress,Tabs,Table}.tsx`, `src/components/ui/Icon.tsx`, `src/components/ui/ui.test.tsx`, `src/app/kit/page.tsx` (dev-only showcase).
 
-**Interfaces:** `h(tag: string, props?: Record<string, string|boolean|((e:Event)=>void)>, ...children: Array<Node|string|null|false>): HTMLElement` — strings become text nodes, `on*` props become listeners, `class`/`aria-*`/`data-*` become attributes, never uses `innerHTML`; `icon(name: IconName): SVGElement` for inline Lucide-style SVGs (wallet, send, inbox, history, settings, lock, copy, external, alert, check, x, search, chevron).
+**Interfaces:** `Icon({ name }: { name: IconName })` inline Lucide-style SVGs (wallet, send, inbox, history, settings, lock, copy, external, alert, check, x, search, chevron); each primitive takes `className` and standard HTML props; `Dialog` traps focus, closes on Esc, restores focus; `Toast` uses `role="status"`/`aria-live`.
 
-- [ ] **Step 1:** Test `h("div",{},"<img onerror=x>")` yields text content with zero `img` descendants and `innerHTML` escaped.
-- [ ] **Step 2:** Implement `h`/`icon`. **Step 3:** Write tokens (palette, spacing 4/8/12/16/24/32, radii, chamfer via `clip-path: polygon(...)`, shadows as neon glows), base (self-hosted font imports, grid + scanline background via CSS gradients, focus ring `outline: 2px solid var(--cyan)`, `@media (prefers-reduced-motion: reduce)` kills animations), components (button primary/ghost/danger, input, card, table, pill, badge, dialog, toast, skeleton, progress, tabs).
-- [ ] **Step 4:** Add a temporary `?kit` route that renders every component; screenshot at 375 and 1440 with Playwright, check contrast and focus visually. Commit `feat: design system`.
+- [ ] **Step 1:** Test: rendering `<Pill>{"<img src=x onerror=alert(1)>"}</Pill>` produces text and zero `img`; `Dialog` Esc closes and focus returns to the trigger.
+- [ ] **Step 2:** Tokens in `@theme` (palette from Global Constraints, spacing, radii, neon glows), chamfered corners via `clip-path` utility, grid + scanline background, focus ring `outline-2 outline-cyan`, `motion-reduce:` variants disable all animation.
+- [ ] **Step 3:** Build the primitives; `/kit` page shows all of them; screenshot with Playwright at 375 and 1440, verify contrast (>= 4.5:1 for body text) and focus visibility. Commit `feat: design system`.
 
 ### Task 10: App shell, network picker, seed gate
 
-**Files:** Create `src/ui/shell.ts`, `src/ui/network-picker.ts`, `src/ui/seed-gate.ts`, `src/state.ts`; Modify `src/main.ts`.
+**Files:** Create `src/state/store.ts` (+ `useStore.ts`), `src/components/Shell.tsx`, `NetworkPicker.tsx`, `SeedGate.tsx`; Modify `src/app/page.tsx`.
 
-**Interfaces:** `state` exposes `subscribe(fn)`, `getState()`, actions `setChain(chain)`, `unlock(mnemonic, range: {from:number;to:number})`, `lock()`; state holds `chain`, `token`, `vault|null`, `wallets: Array<{index:number; address:string; native?:bigint; token?:bigint}>`, `status`.
+**Interfaces:** `store` exposes `getState()`, `subscribe(fn)`, actions `setChain(chain)`, `unlock(mnemonic: string, range: { from: number; to: number })`, `lock()`; state: `chain`, `token`, `vault | null`, `wallets: Array<{ index: number; address: string; native?: bigint; token?: bigint }>`, `status`. The store is the only place that holds the `Vault`.
 
-- [ ] **Step 1:** Shell: top bar (brand with glitch on hover only, network pill, session timer, lock button), left rail (Wallets, Multi-send, Multi-receive, History, Settings), mobile bottom tab bar, KPI strip placeholders.
-- [ ] **Step 2:** Network picker: popular chips + searchable list (keyboard navigable listbox), testnet toggle, built-in list first then `fetchChainlist`, RPC health check with fallback across `chain.rpc`.
-- [ ] **Step 3:** Seed gate: masked textarea with reveal toggle, `autocomplete="off" spellcheck="false"`, range inputs (0-99, max 100 wallets), validates with `createVault`, clears the field after unlock, warns when the phrase is a real-looking mainnet seed ("use a testnet or dedicated wallet").
+- [ ] **Step 1:** Shell: top bar (brand glitch on hover only, network pill, session timer, lock button), left rail (Wallets, Multi-send, Multi-receive, History, Settings), mobile bottom tab bar, KPI strip placeholders.
+- [ ] **Step 2:** Network picker: popular chips + searchable keyboard-navigable listbox, testnet toggle, built-in list first then `fetchChainlist`, RPC health check with fallback across `chain.rpc`.
+- [ ] **Step 3:** Seed gate: masked textarea with reveal toggle, `autoComplete="off" spellCheck={false}`, range inputs (0-99, max 100 wallets), validates through `createVault`, clears the field after unlock, warns to use a testnet or dedicated wallet.
 - [ ] **Step 4:** Build, open in Playwright, screenshot 375/768/1024/1440; no horizontal scroll. Commit `feat: shell, network picker, seed gate`.
 
 ### Task 11: Wallets, Multi-send/receive, History, Settings screens
 
-**Files:** Create `src/ui/wallets.ts`, `src/ui/transfer-form.ts`, `src/ui/progress-dialog.ts`, `src/ui/history-view.ts`, `src/ui/settings.ts`, `src/ui/toast.ts`.
+**Files:** Create `src/components/{WalletsView,TransferForm,ProgressDialog,HistoryView,SettingsView}.tsx`, `src/components/ui/Toast` wiring.
 
-- [ ] **Step 1:** Wallets: KPI strip (count, native total, token total), table (index, address with copy + explorer link, native, token) with sticky header, column sort, per-row refresh, skeleton while loading, token selector (native / USDT preset / paste any ERC-20 address via `loadToken`).
-- [ ] **Step 2:** Transfer form for both modes: pick sender(s)/receiver(s) from wallets or custom addresses, amount via `parseAmount` with inline errors, fee preview from `pickFees` and `estimateGas`, `validateBatch` error list, review step listing every transfer, **type-to-confirm** (user types the chain name) before sending.
-- [ ] **Step 3:** Progress dialog: per-item status (pending/sent/done/failed), explorer links, Abort button (calls the `AbortSignal`), summary with totals and total fee; results appended to history.
+- [ ] **Step 1:** Wallets: KPI strip (count, native total, token total), table (index, address with copy + explorer link, native, token), sticky header, column sort, per-row refresh, skeleton while loading, token selector (native / USDT preset / paste any ERC-20 address via `loadToken`).
+- [ ] **Step 2:** Transfer form for both modes: choose sender(s)/receiver(s) from wallets or custom addresses, amount via `parseAmount` with inline errors, fee preview from `pickFees` and `estimateGas`, `validateBatch` error list, review step listing every transfer, **type-to-confirm** (user types the chain name) before sending.
+- [ ] **Step 3:** Progress dialog: per-item status (pending/sent/done/failed), explorer links, Abort button (`AbortSignal`), summary with totals and total fee; results appended to history.
 - [ ] **Step 4:** History view with CSV export; Settings: idle timeout, fee bump %, lock now.
-- [ ] **Step 5:** Wire everything to Tasks 2-8 modules. Build; Playwright walk-through against a mocked provider in `?demo` mode (fake chain, fake balances, simulated sends) with screenshots of each screen at 375 and 1440. Commit `feat: wallet, transfer, history screens`.
+- [ ] **Step 5:** Wire to Tasks 2-8. Build; Playwright walk-through against a mocked provider in `?demo` mode (fake chain, balances, simulated sends) with screenshots of each screen at 375 and 1440. Commit `feat: wallet, transfer, history screens`.
 
 ### Task 12: Hardening, delivery, cleanup
 
-**Files:** Modify `index.html`, `vite.config.ts`; Create `.github/workflows/pages.yml`, `public/_headers`, `README.md`; Delete `legacy/`.
+**Files:** Modify `next.config.ts`; Create `.github/workflows/pages.yml` (or `vercel.json` if deployed on Vercel), `public/_headers`, `README.md`, `docs/testnet-checklist.md`; Delete `legacy/`.
 
-- [ ] **Step 1:** Add strict CSP meta: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self' https: wss:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors` (set via `_headers` where supported); no inline script/style anywhere (verify with a build + `grep`).
-- [ ] **Step 2:** `grep -rnE "innerHTML|eval\(|console\.log|parseFloat|Math\.random|https://cdn" src index.html` must return nothing.
-- [ ] **Step 3:** Workflow: on push to `main` run `npm ci`, `npm test -- --run`, `npm run build`, deploy `dist` with `actions/deploy-pages`. Do not enable or push.
-- [ ] **Step 4:** README: features, security model (seed in memory only, derived keys, idle lock), testnet-only testing note, dev commands. Remove `legacy/`.
-- [ ] **Step 5:** Run `npm test -- --run`, `npm run typecheck`, `npm run build`; manual testnet checklist (Sepolia + BSC testnet: balances, multi-send of 3 receivers, multi-receive, abort, idle lock) documented in `docs/testnet-checklist.md`. Commit `chore: harden, deploy workflow, docs`.
+- [ ] **Step 1:** Strict CSP: `default-src 'self'; script-src 'self' 'unsafe-inline'` only if Next's static export requires inline bootstrap scripts (prefer nonce/hashes if supported; document any exception); `connect-src 'self' https: wss:; img-src 'self' data: https:; base-uri 'none'; form-action 'none'`. Verify the built `out/` works with the policy in Playwright (no CSP violations in the console).
+- [ ] **Step 2:** `grep -rnE "innerHTML|dangerouslySetInnerHTML|eval\(|console\.log|parseFloat|Math\.random|https://cdn" src` must return nothing.
+- [ ] **Step 3:** Workflow: on push to `main` run `npm ci`, `npm test -- --run`, `npm run build`, deploy `out/` (Pages with `NEXT_BASE_PATH=/evm_hd_wallet_manager`, or Vercel). Do not enable or push.
+- [ ] **Step 4:** README: features, security model (seed in memory only, derived keys, idle lock), testnet-only testing, dev commands. Remove `legacy/`.
+- [ ] **Step 5:** Run `npm test -- --run`, `npm run typecheck`, `npm run build`; write the manual testnet checklist (Sepolia + BSC testnet: balances, multi-send to 3 receivers, multi-receive, abort, idle lock). Commit `chore: harden, deploy workflow, docs`.

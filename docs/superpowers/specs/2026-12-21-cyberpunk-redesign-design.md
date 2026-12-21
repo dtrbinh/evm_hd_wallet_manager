@@ -14,12 +14,13 @@ balances, multi-send (1->N) and multi-receive (N->1), export history. Nothing is
 - No new features (no WalletConnect, no hardware wallets, no account/back end).
 - No change to what the app does with a seed phrase: held in memory only, never stored or sent.
 
-## Approach (chosen: A)
-Vite + TypeScript, small ES modules, ethers v6 only, all libraries bundled, built by GitHub Actions to Pages.
-Rejected B (keep no-build, patch in place): leaves CDN scripts, global state and inline handlers.
-Own calls (revertible): TypeScript for the money logic; plain CSS with design tokens instead of Bootstrap;
-inline SVG icons instead of Font Awesome; self-hosted fonts via @fontsource; CSV export instead of the
-`xlsx` package (heavy, known vulnerabilities); Vitest for tests.
+## Approach (chosen: A, on the owner's stack)
+Next.js (static export) + React + TypeScript + Tailwind, ethers v6 only, everything bundled (no CDN).
+Vite was dropped at the owner's request because it is not their stack. Rejected B (keep no-build): leaves CDN
+scripts, global state and inline handlers.
+Own calls (revertible): TypeScript for the money logic; Tailwind tokens instead of Bootstrap; inline SVG icons
+instead of Font Awesome; self-hosted fonts via next/font; CSV export instead of the `xlsx` package (heavy,
+known vulnerabilities); Vitest + Testing Library for tests.
 
 ## Visual design
 - App shell: top bar (brand, network pill, session timer, lock) + left rail (Wallets, Multi-send, Multi-receive,
@@ -39,7 +40,7 @@ inline SVG icons instead of Font Awesome; self-hosted fonts via @fontsource; CSV
 2. No hard-coded POL/USDT: native symbol and decimals from the selected chain; ERC-20 `decimals()`/`symbol()`
    read on-chain; exports use real symbols.
 3. Single library (ethers v6); web3.js removed.
-4. XSS: no `innerHTML` with external data (chainlist names/icons); build DOM with `textContent`; strict CSP
+4. XSS: no `innerHTML`/`dangerouslySetInnerHTML` with external data (chainlist names/icons); render as React text nodes; strict CSP
    without `unsafe-inline`/`unsafe-eval`; remote icon URLs validated (https only).
 5. Secrets: remove the fake memory wipe and Math.random fallback. Derive keys on demand from the mnemonic held
    in one closure, no private keys stored on wallet objects; lock/idle timeout drops all references and reloads.
@@ -53,5 +54,4 @@ chainlist sanitising. Manual: testnet only (Sepolia, BSC testnet) for send/recei
 
 ## Delivery
 Work on branch `redesign-cyberpunk` in ~/Documents/evm_hd_wallet_manager. Nothing is pushed or deployed
-until the owner says so. Switching GitHub Pages from "branch root" to "GitHub Actions" is a settings change
-made by the owner at merge time.
+until the owner says so. Hosting (Vercel like the portfolio, or GitHub Pages via Actions) is a settings change made by the owner at merge time.
