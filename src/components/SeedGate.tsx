@@ -6,7 +6,7 @@ import { Card } from "./ui/Card";
 import { Icon } from "./ui/Icon";
 import { Input, Textarea } from "./ui/Input";
 
-export function SeedGate() {
+export function SeedGate({ demo = false }: { demo?: boolean }) {
   const [phrase, setPhrase] = useState("");
   const [reveal, setReveal] = useState(false);
   const [from, setFrom] = useState("0");
@@ -62,6 +62,11 @@ export function SeedGate() {
             <Input label="From index" type="number" inputMode="numeric" min={0} value={from} onChange={(e) => setFrom(e.target.value)} />
             <Input label="To index" type="number" inputMode="numeric" min={0} value={to} onChange={(e) => setTo(e.target.value)} hint={`Up to ${MAX_WALLETS} wallets`} />
           </div>
+          {demo && (
+            <Button variant="ghost" onClick={() => import("../state/demo").then((m) => setPhrase(m.DEMO_MNEMONIC))}>
+              Fill demo phrase
+            </Button>
+          )}
           <Button type="submit" disabled={!phrase.trim()}>
             <Icon name="lock" size={16} /> Derive wallets
           </Button>

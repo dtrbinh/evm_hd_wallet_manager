@@ -5,6 +5,8 @@ import { connectToChain } from "../chains/connect";
 import type { Chain } from "../chains/types";
 import { createIdleLock } from "../lib/idle";
 import { fetchBalances } from "../tx/balances";
+import { pickFees, type FeeSettings } from "../tx/fees";
+import type { TxSigner } from "../tx/transfer";
 import { createHistory, type HistoryEntry } from "../tx/history";
 import { nativeToken, type TokenInfo } from "../tx/token";
 import { createVault, type Vault } from "../wallet/vault";
@@ -31,6 +33,8 @@ export type AppState = {
 export type Deps = {
   connect(chain: Chain): Promise<{ provider: Provider; url: string }>;
   idle: { start: typeof createIdleLock };
+  /** Overrides how a signer is made (the ?demo mode swaps in a simulated one). */
+  signerFor?(vault: Vault, index: number, provider: Provider): TxSigner;
 };
 
 export const MAX_WALLETS = 100;
@@ -44,7 +48,8 @@ export function validateRange(from: number, to: number): string | null {
 
 const DEFAULT_CHAIN = BUILTIN_CHAINS.find((c) => c.id === 137)!;
 
-export function createAppStore(deps: Deps) {
+export function createAppStore(initial: Deps) {
+  let deps = initial;
   const history = createHistory();
   let state: AppState = {
     chain: DEFAULT_CHAIN,
@@ -77,6 +82,28 @@ export function createAppStore(deps: Deps) {
     },
 
     setView: (view: View) => set({ view }),
+    configure(patch: Partial<Deps>) {
+      deps = { ...deps, ...patch };
+    },
+    setChains(chains: Chain[]) {
+      set({ chains });
+    },
+
+    /** A signer for one wallet. The key is derived now and not kept anywhere. */
+    signerFor(index: number): TxSigner {
+      const { vault, provider } = state;
+      if (!vault || !provider) throw new Error("Vault is locked or the network is not connected");
+      return deps.signerFor ? deps.signerFor(vault, index, provider) : vault.signer(index, provider);
+    },
+
+    async currentFees(): Promise<FeeSettings> {
+      if (!state.provider) throw new Error("Network is not connected");
+      const fd = await state.provider.getFeeData();
+      return pickFees(
+        { gasPrice: fd.gasPrice, maxFeePerGas: fd.maxFeePerGas, maxPriorityFeePerGas: fd.maxPriorityFeePerGas },
+        state.settings.feeBumpPercent,
+      );
+    },
     touch: () => idle?.touch(),
     extendSession: () => {
       idle?.extend();
@@ -141,24 +168,30 @@ export function createAppStore(deps: Deps) {
       set({ vault: null, wallets: [], idleWarning: null, view: "wallets" });
     },
 
-    async refreshBalances() {
-      const { provider, wallets, token } = state;
-      if (!provider || wallets.length === 0) return;
-      set({ wallets: wallets.map((w) => ({ ...w, loading: true, error: undefined })) });
-      const addresses = wallets.map((w) => w.address);
+    async refreshBalances(only?: number) {
+      const { provider, token } = state;
+      const targets = state.wallets.filter((w) => only === undefined || w.index === only);
+      if (!provider || targets.length === 0) return;
+      const ids = new Set(targets.map((w) => w.index));
+      set({ wallets: state.wallets.map((w) => (ids.has(w.index) ? { ...w, loading: true, error: undefined } : w)) });
+      const addresses = targets.map((w) => w.address);
       const [native, tok] = await Promise.all([
         fetchBalances(provider, nativeToken(state.chain), addresses),
         token.address ? fetchBalances(provider, token, addresses) : Promise.resolve(null),
       ]);
       if (state.provider !== provider || state.token !== token) return; // chain/token changed while loading
       set({
-        wallets: state.wallets.map((w, i) => ({
-          ...w,
-          loading: false,
-          native: native[i]?.balance ?? null,
-          token: tok ? (tok[i]?.balance ?? null) : null,
-          error: native[i]?.error ?? tok?.[i]?.error,
-        })),
+        wallets: state.wallets.map((w) => {
+          const i = targets.findIndex((t) => t.index === w.index);
+          if (i < 0) return w;
+          return {
+            ...w,
+            loading: false,
+            native: native[i]?.balance ?? null,
+            token: tok ? (tok[i]?.balance ?? null) : null,
+            error: native[i]?.error ?? tok?.[i]?.error,
+          };
+        }),
       });
     },
 

@@ -12,8 +12,8 @@ export function Table({ children, caption }: { children: ReactNode; caption: str
   );
 }
 
-export const Th = ({ children, className = "" }: { children?: ReactNode; className?: string }) => (
-  <th scope="col" className={`sticky top-0 bg-raised px-3 py-2.5 font-display text-[11px] font-medium uppercase tracking-[0.18em] text-muted ${className}`}>
+export const Th = ({ children, className = "", "aria-sort": ariaSort }: { children?: ReactNode; className?: string; "aria-sort"?: "ascending" | "descending" | "none" }) => (
+  <th scope="col" aria-sort={ariaSort} className={`sticky top-0 bg-raised px-3 py-2.5 font-display text-[11px] font-medium uppercase tracking-[0.18em] text-muted ${className}`}>
     {children}
   </th>
 );
