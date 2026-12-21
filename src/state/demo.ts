@@ -22,6 +22,7 @@ export function enableDemo() {
   const key = (a: string) => getAddress(a);
   const seed = (a: string, n: number) => BigInt((parseInt(a.slice(2, 8), 16) % 90) + 10) * 10n ** BigInt(n);
   const nat = (a: string) => native.get(key(a)) ?? seed(a, 17);
+  let counter = 0xabc000;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const tokens = new Map<string, bigint>();
   const tok = (a: string) => tokens.get(key(a)) ?? seed(a, 5);
@@ -52,7 +53,7 @@ export function enableDemo() {
         const n = nonces.get(key(address)) ?? 0;
         if (tx.nonce !== undefined && tx.nonce !== n) throw new Error("nonce too low");
         nonces.set(key(address), n + 1);
-        const hash = `0x${(Math.floor(Math.random() * 2 ** 32) * 7919 + n).toString(16).padStart(64, "0")}`;
+        const hash = `0x${(++counter * 7919 + n).toString(16).padStart(64, "0")}`;
         return {
           hash,
           wait: async () => {

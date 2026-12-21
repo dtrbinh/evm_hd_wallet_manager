@@ -13,9 +13,28 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#07070d" };
 
+// Static hosting cannot send headers everywhere, so the policy also ships as a meta tag (production only: dev needs eval/websockets).
+// 'unsafe-inline' scripts are required by Next's static bootstrap; there is no eval and no third-party origin.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "connect-src 'self' https: wss:",
+  "img-src 'self' data: https:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${orbitron.variable} ${jetbrains.variable} antialiased`}>
+      {process.env.NODE_ENV === "production" && (
+        <head>
+          <meta httpEquiv="Content-Security-Policy" content={CSP} />
+        </head>
+      )}
       <body className="min-h-screen bg-bg font-mono text-fg"><ToastProvider>{children}</ToastProvider></body>
     </html>
   );
