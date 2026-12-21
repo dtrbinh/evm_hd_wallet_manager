@@ -15,13 +15,13 @@ Client-side HD wallet manager for EVM chains: derive many wallets from one recov
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000, add ?demo for a simulated chain
+npm run dev        # http://localhost:3000, add ?demo for a simulated chain (dev only)
 npm test           # vitest
 npm run typecheck
 npm run build      # static site in out/
 ```
 
-`?demo` uses a public test phrase and a fake chain, so every screen can be tried without funds.
+`?demo` works only under `npm run dev` (it is removed from production builds). It uses a public test phrase and a fake chain, so every screen can be tried without funds.
 
 ## Deploy
 

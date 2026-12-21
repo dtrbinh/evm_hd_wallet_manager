@@ -18,7 +18,8 @@ export function App() {
   const [demo, setDemo] = useState(false);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("demo")) {
+    // Demo mode exists for development only; production builds drop it entirely.
+    if (process.env.NODE_ENV !== "production" && new URLSearchParams(window.location.search).has("demo")) {
       setDemo(true);
       void import("../state/demo").then((m) => m.enableDemo());
     } else void appStore.setChain(appStore.getState().chain);
