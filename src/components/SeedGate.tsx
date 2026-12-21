@@ -62,7 +62,7 @@ export function SeedGate({ demo = false }: { demo?: boolean }) {
             <Input label="From index" type="number" inputMode="numeric" min={0} value={from} onChange={(e) => setFrom(e.target.value)} />
             <Input label="To index" type="number" inputMode="numeric" min={0} value={to} onChange={(e) => setTo(e.target.value)} hint={`Up to ${MAX_WALLETS} wallets`} />
           </div>
-          {demo && (
+          {process.env.NODE_ENV !== "production" && demo && (
             <Button variant="ghost" onClick={() => import("../state/demo").then((m) => setPhrase(m.DEMO_MNEMONIC))}>
               Fill demo phrase
             </Button>
